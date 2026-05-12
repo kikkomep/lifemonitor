@@ -148,6 +148,12 @@ class ModelMixin(CacheMixin, PageableMixin):
     def save(self, commit: bool = True, flush: bool = True, update_modified: bool = True):
         if hasattr(self, 'modified') and update_modified:
             setattr(self, 'modified', datetime.now(tz=timezone.utc))
+        # Add the instance to the session *before* opening the SAVEPOINT: in
+        # SQLAlchemy 2.0 entering begin_nested() autoflushes the session, and a
+        # parent already in the session that references this (still transient)
+        # instance via a relationship would otherwise raise
+        # "Object of type <X> not in session, add operation ... will not proceed".
+        db.session.add(self)
         with db.session.begin_nested():
             db.session.add(self)
         if commit:
@@ -188,7 +194,8 @@ class ModelMixin(CacheMixin, PageableMixin):
 
 
 class UUID(types.TypeDecorator):
-    """Platform-independent UUID type.
+    """
+    Platform-independent UUID type.
 
     Uses PostgreSQL's UUID type, otherwise uses
     CHAR(32), storing as stringified hex values.

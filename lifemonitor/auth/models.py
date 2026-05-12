@@ -80,9 +80,13 @@ class User(db.Model, UserMixin):
 
     subscriptions = db.relationship("Subscription", cascade="all, delete-orphan")
 
-    notifications: List[UserNotification] = db.relationship("UserNotification",
-                                                            back_populates="user",
-                                                            cascade="all, delete-orphan")
+    # NB: no ``List[...]`` annotation here. SQLAlchemy 2.0 + ``__allow_unmapped__``
+    # would mis-read a bare (non-``Mapped[]``) ``List[...]`` annotation and force
+    # ``uselist=False`` on this one-to-many relationship; leaving it un-annotated
+    # lets SQLAlchemy infer ``uselist=True`` from the relationship direction.
+    notifications = db.relationship("UserNotification",
+                                    back_populates="user",
+                                    cascade="all, delete-orphan")
     settings = db.Column("settings", JSON, nullable=False)
 
     def __init__(self, username=None) -> None:
@@ -515,8 +519,10 @@ class Notification(db.Model, ModelMixin):
     _data = db.Column("data", JSON, nullable=True)
     _type = db.Column("type", db.String, nullable=False)
 
-    users: List[UserNotification] = db.relationship("UserNotification",
-                                                    back_populates="notification", cascade="all, delete-orphan")
+    # NB: keep this un-annotated (see the note on ``User.notifications``) so that
+    # SQLAlchemy infers ``uselist=True`` for this one-to-many relationship.
+    users = db.relationship("UserNotification",
+                            back_populates="notification", cascade="all, delete-orphan")
 
     __mapper_args__ = {
         'polymorphic_on': _type,

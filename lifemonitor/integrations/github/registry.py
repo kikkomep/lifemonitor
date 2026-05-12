@@ -67,7 +67,10 @@ class GithubWorkflowRegistry(db.Model, ModelMixin):
     user_id = db.Column(db.Integer, db.ForeignKey(User.id), nullable=False)
 
     user: User = db.relationship("User", uselist=False, backref=db.backref("github_workflows"))
-    _workflow_versions: List[GithubWorkflowVersion] = db.relationship(
+    # NB: keep this un-annotated. A bare ``List[...]`` annotation combined with
+    # ``__allow_unmapped__`` makes SQLAlchemy 2.0 force ``uselist=False`` on this
+    # one-to-many relationship; without it ``uselist=True`` is inferred correctly.
+    _workflow_versions = db.relationship(
         "GithubWorkflowVersion", back_populates="registry")
 
     __table_args__ = (

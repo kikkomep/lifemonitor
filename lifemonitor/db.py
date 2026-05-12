@@ -22,12 +22,15 @@ import logging
 import os
 
 import psycopg2 as psy
-import psycopg2.sql as sql
 import psycopg2.errors as errors
+import psycopg2.sql as sql
 from flask import current_app
 from flask_sqlalchemy import SQLAlchemy
 from flask_sqlalchemy.model import Model
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
+from sqlalchemy import event
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.orm import Mapper, object_session
 
 # set module level logger
 logger = logging.getLogger(__name__)
@@ -42,6 +45,40 @@ class _ModelBase(Model):
 
 # set DB instance
 db = SQLAlchemy(model_class=_ModelBase)
+
+
+# --- SQLAlchemy 2.0 migration shim: restore the legacy ``cascade_backrefs`` behaviour ---
+#
+# SQLAlchemy 2.0 removed the implicit "save-update via backref" cascade
+# (https://docs.sqlalchemy.org/en/20/changelog/migration_20.html#cascade-backrefs-behavior-deprecated-for-removal-in-2-0):
+# associating a still-transient object with a persistent one no longer pulls the
+# transient object into the parent's Session.  A subsequent autoflush then
+# raises ``SAWarning: Object of type <X> not in session, add operation along
+# '<rel>' will not proceed``.  LifeMonitor builds object graphs incrementally in
+# several services (e.g. ``register_workflow`` wires a Workflow + Permission +
+# ExternalServiceAuthorizationHeader graph before calling ``save()``), so we
+# re-introduce the pre-2.0 behaviour for every mapped relationship.
+
+_relationship_attrs_with_backref_cascade = set()
+
+
+def _cascade_backref_to_session(target, value, *_args):
+    if value is None:
+        return
+    session = object_session(target)
+    if session is not None and sa_inspect(value).transient:
+        session.add(value)
+
+
+@event.listens_for(Mapper, "mapper_configured")
+def _install_backref_cascade_listeners(mapper, class_):
+    for rel in mapper.relationships:
+        attr = getattr(class_, rel.key, None)
+        if attr is None or id(attr) in _relationship_attrs_with_backref_cascade:
+            continue
+        _relationship_attrs_with_backref_cascade.add(id(attr))
+        event.listen(attr, "append", _cascade_backref_to_session)
+        event.listen(attr, "set", _cascade_backref_to_session)
 
 
 def get_db_connection_param(name, settings=None):
