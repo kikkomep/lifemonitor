@@ -56,7 +56,8 @@ RECOMMENDED_WORKERS=$(( $(nproc) * 2 + 1 ))
   export GUNICORN_SERVER="true"
   export GUNICORN_WORKERS="${GUNICORN_WORKERS:-$RECOMMENDED_WORKERS}"
   export GUNICORN_THREADS="${GUNICORN_THREADS:-2}"
-  export GUNICORN_WORKER_CLASS="${GUNICORN_WORKER_CLASS:-sync}"
+  # connexion 3.x is an ASGI application -> serve it with the uvicorn worker
+  export GUNICORN_WORKER_CLASS="${GUNICORN_WORKER_CLASS:-uvicorn_worker.UvicornWorker}"
   export GUNICORN_MAX_REQUESTS="${GUNICORN_MAX_REQUESTS:-0}"
   export GUNICORN_MAX_REQUESTS_JITTER="${GUNICORN_MAX_REQUESTS_JITTER:-0}"
   export GUNICORN_WORKER_CONNECTIONS="${GUNICORN_WORKER_CONNECTIONS:-1000}"
@@ -78,5 +79,5 @@ RECOMMENDED_WORKERS=$(( $(nproc) * 2 + 1 ))
             --config "${GUNICORN_CONF}" \
             --certfile="${CERT}" --keyfile="${KEY}" \
             -b "0.0.0.0:8000" \
-            "app"
+            "app:asgi_application"
 fi

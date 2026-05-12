@@ -19,16 +19,18 @@
 # SOFTWARE.
 
 
-def register_routes(app, specs_dir="./specs"):
+def register_routes(connexion_app, specs_dir="./specs"):
     """
-    Register routes of the flask app
+    Register routes of the application.
 
-    :param app: a Flask application instance
+    :param connexion_app: a ``connexion.FlaskApp`` instance (``connexion_app.app`` is the Flask app)
     :param specs_dir: path to the specs folder
     :return:
     """
     import lifemonitor.api as api
     import lifemonitor.auth as auth
 
-    api.register_api(app, specs_dir)
-    auth.register_api(app, specs_dir)
+    # the API endpoints are described by OpenAPI specs and registered on the Connexion app
+    api.register_api(connexion_app, specs_dir)
+    # the auth endpoints are plain Flask blueprints registered on the underlying Flask app
+    auth.register_api(connexion_app.app, specs_dir)

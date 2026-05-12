@@ -81,6 +81,24 @@ def _install_backref_cascade_listeners(mapper, class_):
         event.listen(attr, "set", _cascade_backref_to_session)
 
 
+# --- Flask app reference, used to push an app context where one isn't active ---
+# connexion 3 runs the OpenAPI security functions (x-*InfoFunc) in ASGI middleware,
+# i.e. *before* the Flask app pushes its app/request context, so DB access (db.session,
+# Model.query) would otherwise fail with "Working outside of application context".
+_current_app = None
+
+
+def set_current_app(app):
+    global _current_app
+    _current_app = app
+
+
+def get_current_app():
+    if has_app_context():
+        return current_app._get_current_object()
+    return _current_app
+
+
 def get_db_connection_param(name, settings=None):
     if settings and name in settings:
         return settings.get(name)

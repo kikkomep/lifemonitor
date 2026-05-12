@@ -28,7 +28,8 @@ from lifemonitor.ws.io import start_brodcaster
 logger = logging.getLogger(__name__)
 
 
-# create an app instance
+# create an app instance (the Flask app -- it is served as a WSGI app by
+# ``gunicorn -k geventwebsocket.gunicorn.workers.GeventWebSocketWorker ws:application``).
 application = create_app(init_app=True, load_jobs=False, init_integrations=False)
 
 # initialise the websocket

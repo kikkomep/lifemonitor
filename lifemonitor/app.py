@@ -22,7 +22,8 @@ import logging
 import os
 import time
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+import connexion
+from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from flask_cors import CORS
 from flask_migrate import Migrate
 
@@ -38,7 +39,7 @@ from lifemonitor.utils import get_domain
 
 from . import commands
 from .cache import init_cache
-from .db import db
+from .db import db, set_current_app
 from .exceptions import handle_exception
 from .mail import init_mail
 from .serializers import ma
@@ -78,8 +79,20 @@ def create_app(
     app_config = config.get_config_by_name(app_env, settings=settings)
     # set the FlaskApp instance path
     flask_app_instance_path = getattr(app_config, "FLASK_APP_INSTANCE_PATH", None)
-    # create Flask app instance
-    app = Flask(__name__, instance_relative_config=True, instance_path=flask_app_instance_path, **kwargs)
+    # create the Connexion (ASGI) application; it builds and wraps the underlying Flask app
+    # (connexion 3.x is ASGI-first: the previous ``connexion.Api(...).blueprint`` pattern is gone).
+    flask_kwargs = {"instance_relative_config": True}
+    if flask_app_instance_path:
+        flask_kwargs["instance_path"] = flask_app_instance_path
+    flask_kwargs.update(kwargs)
+    connexion_app = connexion.FlaskApp(__name__, server_args=flask_kwargs)
+    # the underlying Flask app, configured/used as before
+    app = connexion_app.app
+    # keep a back-reference so initialize_app()/register_routes() can register OpenAPI specs
+    app.connexion_app = connexion_app
+    # remember this Flask app so context-less code paths (e.g. connexion 3's ASGI security
+    # middleware running the x-*InfoFunc handlers) can push an app context when needed
+    set_current_app(app)
     # register handler for app specific exception
     app.register_error_handler(Exception, handle_exception)
     # set config object
@@ -208,8 +221,8 @@ def initialize_app(
         init_cache(app)
         # configure serializer engine (Flask Marshmallow)
         ma.init_app(app)
-        # configure app routes
-        register_routes(app)
+        # configure app routes (needs the Connexion app to register the OpenAPI specs)
+        register_routes(app.connexion_app)
         # init scheduler/worker for async tasks
         init_task_queues(app, load_jobs=load_jobs)
         # init mail system

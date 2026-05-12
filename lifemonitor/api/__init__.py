@@ -23,8 +23,6 @@ import os
 import pathlib
 import re
 
-import connexion
-
 from lifemonitor.api import models
 
 from .serializers import ma
@@ -73,10 +71,14 @@ def register_testing_services_credentials(conf):
             logger.error(f"Error during token initialization of testing service '{url if 'url' in locals() else '?'}': {str(e)}")
 
 
-def register_api(app, specs_dir):
-    api = connexion.Api(pathlib.Path(specs_dir, 'api.yaml'),
-                        validate_responses=True,
-                        arguments={'global': 'global_value'})
-    app.register_blueprint(api.blueprint)
-    ma.init_app(app)
-    register_testing_services_credentials(app.config)
+def register_api(connexion_app, specs_dir):
+    # connexion 3.x: register the OpenAPI spec on the Connexion (ASGI) app
+    # instead of the old ``connexion.Api(...).blueprint`` mounted on Flask.
+    # NB: pass an *absolute* path -- connexion 3 resolves a relative spec path
+    # against the app's ``specification_dir`` (the import package dir), not cwd.
+    spec_path = pathlib.Path(specs_dir, 'api.yaml').resolve()
+    connexion_app.add_api(spec_path,
+                          validate_responses=True,
+                          arguments={'global': 'global_value'})
+    ma.init_app(connexion_app.app)
+    register_testing_services_credentials(connexion_app.app.config)

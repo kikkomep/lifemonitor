@@ -20,27 +20,30 @@
 
 import logging
 import os
-import ssl
 
 from lifemonitor.app import create_app
 
 # initialise logger
 logger = logging.getLogger(__name__)
 
-# create an app instance
+# ``application`` is the Flask app (used e.g. by ``cli/admin.py`` via ``application.cli``).
 application = create_app(init_app=True)
+# ``asgi_application`` is the Connexion (ASGI) wrapper -- this is what serves the API.
+# In production: ``gunicorn -k uvicorn_worker.UvicornWorker app:asgi_application``.
+asgi_application = application.connexion_app
 
 
 def start_app_server():
-    """ Start Flask App"""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(
-        os.environ.get("LIFEMONITOR_TLS_CERT", './certs/lm.crt'),
-        os.environ.get("LIFEMONITOR_TLS_KEY", './certs/lm.key'))
-    application.run(host="0.0.0.0", port=8000, ssl_context=context,
-                    extra_files=["lifemonitor/static/specs/lifemonitor.yaml", "lifemonitor/static/src/*"],
-                    exclude_patterns=["/usr/*", "/etc/*", "/var/*", "**/*.pyc", "**/__pycache__/*"],
-                    use_reloader=os.environ.get("LIFEMONITOR_ENV", 'production') == 'development')
+    """Start the development server (uvicorn, via Connexion)."""
+    reload = os.environ.get("LIFEMONITOR_ENV", 'production') == 'development'
+    asgi_application.run(
+        # uvicorn needs the app as an import string to enable the auto-reloader
+        "app:asgi_application" if reload else None,
+        host="0.0.0.0", port=8000,
+        ssl_certfile=os.environ.get("LIFEMONITOR_TLS_CERT", './certs/lm.crt'),
+        ssl_keyfile=os.environ.get("LIFEMONITOR_TLS_KEY", './certs/lm.key'),
+        reload=reload,
+    )
 
 
 if __name__ == '__main__':
