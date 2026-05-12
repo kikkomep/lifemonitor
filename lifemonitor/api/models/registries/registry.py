@@ -25,7 +25,7 @@ from abc import ABC, abstractmethod
 from typing import List, Tuple, Union
 
 import requests
-from authlib.integrations.flask_client import FlaskOAuth2App as RemoteApp
+from authlib.integrations.flask_client import FlaskOAuth2App
 from sqlalchemy.orm.collections import attribute_mapped_collection
 from sqlalchemy.orm.exc import NoResultFound
 
@@ -165,7 +165,7 @@ class WorkflowRegistryClient(ABC):
     def __init__(self, registry: WorkflowRegistry):
         self._registry = registry
         try:
-            self._oauth2client: RemoteApp = getattr(oauth2_registry, self.registry.client_name)
+            self._oauth2client: FlaskOAuth2App = getattr(oauth2_registry, self.registry.client_name)
         except AttributeError:
             raise RuntimeError(f"Unable to find a OAuth2 client for the {self.registry.name} service")
 

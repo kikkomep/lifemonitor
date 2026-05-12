@@ -27,7 +27,6 @@ from urllib.parse import urlparse
 import dotenv
 import prometheus_client
 import requests
-from flask import g
 from flask_login import login_user, logout_user
 
 import lifemonitor.db as lm_db
@@ -362,7 +361,6 @@ def create_authorization_code_access_token(
         logger.debug(_user)
         logger.debug(_session)
         user, session = _user, _session
-        g.user = None  # store the user on g to allow the auto login; None to avoid the login
         client_id = client.client_id
         client_secret = client.client_info["client_secret"]
         authorization_url = f"https://{application.config['SERVER_NAME']}/oauth2/authorize"

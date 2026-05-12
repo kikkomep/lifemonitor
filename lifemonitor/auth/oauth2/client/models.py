@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urljoin
 
 import requests
-from authlib.integrations.flask_client import FlaskOAuth2App as FlaskRemoteApp, OAuth
+from authlib.integrations.flask_client import FlaskOAuth2App, OAuth
 from authlib.integrations.requests_client import OAuth2Session
 from authlib.oauth2.rfc6749 import OAuth2Token as OAuth2TokenBase
 from flask import current_app
@@ -298,7 +298,7 @@ class OAuthIdentity(models.ExternalServiceAccessAuthorization, ModelMixin):
         return cls.query.all()
 
 
-class _LMOAuth2App(FlaskRemoteApp):
+class _LMOAuth2App(FlaskOAuth2App):
     """Per-provider OAuth2 client app.
 
     Authlib 1.x dropped the ``FlaskRemoteApp`` subclass + ``OAUTH_APP_CONFIG`` class-attr
