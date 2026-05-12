@@ -930,11 +930,19 @@ class ExternalServiceAccessToken(ExternalServiceAccessAuthorization, OAuth2Token
         'polymorphic_identity': 'access_token'
     }
 
+    @property
+    def expires_at(self):
+        return (self.issued_at or 0) + (self.expires_in or 0)
+
     def is_expired(self) -> bool:
+        if not self.expires_in:
+            return False
         return self.check_token_expiration(self.expires_at)
 
     def is_refresh_token_valid(self) -> bool:
-        return self if not self.revoked else None
+        # Authlib 1.x dropped the boolean ``revoked`` column in favour of the
+        # ``access_token_revoked_at`` / ``refresh_token_revoked_at`` timestamps.
+        return self if not self.refresh_token_revoked_at else None
 
     def save(self):
         db.session.add(self)

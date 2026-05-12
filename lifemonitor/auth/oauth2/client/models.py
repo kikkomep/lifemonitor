@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urljoin
 
 import requests
-from authlib.integrations.flask_client import FlaskRemoteApp, OAuth
+from authlib.integrations.flask_client import FlaskOAuth2App as FlaskRemoteApp, OAuth
 from authlib.integrations.requests_client import OAuth2Session
 from authlib.oauth2.rfc6749 import OAuth2Token as OAuth2TokenBase
 from flask import current_app
@@ -298,7 +298,35 @@ class OAuthIdentity(models.ExternalServiceAccessAuthorization, ModelMixin):
         return cls.query.all()
 
 
+class _LMOAuth2App(FlaskRemoteApp):
+    """Per-provider OAuth2 client app.
+
+    Authlib 1.x dropped the ``FlaskRemoteApp`` subclass + ``OAUTH_APP_CONFIG`` class-attr
+    registration pattern (clients are now registered via ``OAuth.register(name, **config)``).
+    We keep an ``OAUTH_APP_CONFIG`` property for backward compatibility, reading the raw
+    config back from the registry, and we re-apply the ``userinfo_compliance_fix`` because
+    Authlib 1.x's ``userinfo()`` no longer does it itself.
+    """
+
+    @property
+    def OAUTH_APP_CONFIG(self) -> dict:
+        try:
+            return dict(OAuth2Registry.get_instance()._registry[self.name][1])
+        except (KeyError, IndexError, TypeError):
+            return {}
+
+    def userinfo(self, **kwargs):
+        data = super().userinfo(**kwargs)
+        fix = self.OAUTH_APP_CONFIG.get('userinfo_compliance_fix')
+        if callable(fix):
+            data = fix(self, dict(data))
+        return data
+
+
 class OAuth2Registry(OAuth):
+
+    # use our subclass so registered clients expose ``OAUTH_APP_CONFIG``
+    oauth2_client_cls = _LMOAuth2App
 
     __instance = None
 
@@ -320,34 +348,31 @@ class OAuth2Registry(OAuth):
         self._initialized = True
 
     def get_client(self, name):
-        try:
-            return self._clients[name]
-        except ValueError:
+        client = self.create_client(name)
+        if client is None:
             raise LifeMonitorException(f"Unable to load the '{name}' OAuth2 client")
+        return client
 
     def find_client_by_uri(self, api_url: str):
         assert api_url, "API url cannot be empty"
         for client in self.get_clients():
-            if api_url == client.OAUTH_APP_CONFIG['api_base_url']:
+            if api_url == client.api_base_url:
                 return client
         return None
 
     def get_clients(self):
-        return self._clients.values()
+        # Authlib 1.x creates client apps lazily; build them from the registered configs.
+        return [self.create_client(name) for name in self._registry]
 
     def register_client(self, client_config):
-        client_name = None
         try:
             client_name = client_config.client_name
         except AttributeError:
             client_name = client_config.name
-
-        class OAuth2Client(FlaskRemoteApp):
-            NAME = client_name
-            OAUTH_APP_CONFIG = client_config.oauth_config
         if not client_name:
             raise RuntimeWarning(f"Unable to configure {client_config}: missing 'name' or 'client_name'")
-        super().register(client_name, overwrite=True, client_cls=OAuth2Client)
+        # Authlib 1.x: pass the provider config directly to ``register``.
+        self.register(client_name, overwrite=True, **client_config.oauth_config)
 
     def is_initialized(self) -> bool:
         return self._initialized

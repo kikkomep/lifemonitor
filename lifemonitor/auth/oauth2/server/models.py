@@ -130,7 +130,9 @@ class Token(db.Model, ModelMixin, OAuth2TokenMixin):
         return self.check_token_expiration(self.expires_at)
 
     def is_refresh_token_valid(self) -> bool:
-        return self if not self.revoked else None
+        # Authlib 1.x dropped the boolean ``revoked`` column in favour of the
+        # ``access_token_revoked_at`` / ``refresh_token_revoked_at`` timestamps.
+        return self if not self.refresh_token_revoked_at else None
 
     @property
     def expires_at(self):
@@ -240,7 +242,7 @@ class AuthorizationServer(OAuth2AuthorizationServer):
         if client.check_grant_type("client_credentials"):
             return False
         for t in Token.find_by_client_user(client, user):
-            if not t.revoked and not t.is_expired():
+            if not t.is_revoked() and not t.is_expired():
                 return False
         return True
 
@@ -272,17 +274,20 @@ class AuthorizationCodeGrant(grants.AuthorizationCodeGrant):
     ]
 
     def save_authorization_code(self, code, request):
+        # Authlib >= 1.6: ``request.redirect_uri`` / ``.scope`` / ``.data`` are deprecated in
+        # favour of ``request.payload.redirect_uri`` / ``.scope`` / ``.data``.
+        payload = request.payload
         auth_code = AuthorizationCode(
             code=code,
             client_id=request.client.client_id,
-            redirect_uri=request.redirect_uri,
-            scope=request.scope,
+            redirect_uri=payload.redirect_uri,
+            scope=payload.scope,
             user_id=request.user.id,
             # openid request MAY have "nonce" parameter
-            nonce=request.data.get('nonce', None),
+            nonce=payload.data.get('nonce', None),
             # PKCE authentication method
-            code_challenge=request.data.get('code_challenge', None),
-            code_challenge_method=request.data.get('code_challenge_method', None)
+            code_challenge=payload.data.get('code_challenge', None),
+            code_challenge_method=payload.data.get('code_challenge_method', None)
         )
         db.session.add(auth_code)
         db.session.commit()
@@ -336,7 +341,10 @@ class RefreshTokenGrant(grants.RefreshTokenGrant):
         return User.query.get(credential.user_id)
 
     def revoke_old_credential(self, credential):
-        credential.revoked = True
+        # Authlib 1.x: no boolean ``revoked`` column anymore -- record the revocation timestamps.
+        now = int(time.time())
+        credential.access_token_revoked_at = now
+        credential.refresh_token_revoked_at = now
         db.session.add(credential)
         db.session.commit()
 

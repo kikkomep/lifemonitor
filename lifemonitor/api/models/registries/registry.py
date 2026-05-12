@@ -25,7 +25,7 @@ from abc import ABC, abstractmethod
 from typing import List, Tuple, Union
 
 import requests
-from authlib.integrations.base_client import RemoteApp
+from authlib.integrations.flask_client import FlaskOAuth2App as RemoteApp
 from sqlalchemy.orm.collections import attribute_mapped_collection
 from sqlalchemy.orm.exc import NoResultFound
 

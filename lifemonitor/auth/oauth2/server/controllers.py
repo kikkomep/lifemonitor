@@ -76,7 +76,7 @@ def authorize_provider(name):
 def _process_authorization():
     confirmed = None
     if request.method == 'GET':
-        grant = server.validate_consent_request(end_user=current_user)
+        grant = server.get_consent_grant(end_user=current_user)
         if not server.request_authorization(grant.client, current_user):
             # granted by resource owner
             return server.create_authorization_response(grant_user=current_user)

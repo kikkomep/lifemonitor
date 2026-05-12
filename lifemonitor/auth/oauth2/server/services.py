@@ -20,9 +20,10 @@
 
 import logging
 
-import lifemonitor.auth.services as auth_services
-from flask import g
+from connexion.exceptions import OAuthProblem
+
 from lifemonitor.auth.oauth2.server.models import AuthorizationServer, Token
+from lifemonitor.db import app_context_if_missing
 
 # Set the module level logger
 logger = logging.getLogger(__name__)
@@ -31,35 +32,33 @@ logger = logging.getLogger(__name__)
 server = AuthorizationServer()
 
 
-def get_token_scopes(access_token):
-    """
-    The referenced function accepts a token string as argument and
-    should return a dict containing a scope field that is either a space-separated list of scopes
-    belonging to the supplied token.
+def get_token_scopes(access_token, required_scopes=None):
+    """OpenAPI ``x-tokenInfoFunc``: validate the OAuth2 access token and return its info.
 
-    :param access_token:
-    :return: a dict containing a scope field that is either a space-separated list of scopes
-    belonging to the supplied token.
+    NB: connexion 3 calls this from ASGI middleware, outside the Flask request context, so it
+    only validates the token and returns the ``token_info`` dict (``scope`` + user/client ids).
+    The Flask-side effects (``login_user`` / ``login_registry`` / ``g.oauth2client``) are applied
+    by the ``apply_connexion_security_context`` before_request hook (see lifemonitor/app.py).
     """
-    token = Token.find(access_token)
-    if not token:
-        logger.debug("Access token %r not found", access_token)
-        raise auth_services.NotAuthorizedException(detail="Invalid token")
-    logger.debug("Found a token: %r", token)
-
-    # only if the token has been issued to a user
-    # the user has to be automatically logged in
-    logger.debug("The token user: %r", token.user)
-    if token.user:
-        auth_services.login_user(token.user)
-    # store the current client
-    g.oauth2client = token.client
-    # if the client is a Registry, store it on the current session
-    from lifemonitor.api.models import WorkflowRegistry
-    registry = WorkflowRegistry.find_by_client_id(token.client.client_id)
-    logger.debug("Token issued to a WorkflowRegistry: %r", registry is not None)
-    if registry:
-        auth_services.login_registry(registry)
-    return {
-        "scope": token.scope
-    }
+    with app_context_if_missing():
+        token = Token.find(access_token)
+        if not token:
+            logger.debug("Access token not found")
+            raise OAuthProblem(detail="Invalid token")
+        logger.debug("Found a token: %r", token)
+        if token.is_expired():
+            raise OAuthProblem(detail="Token expired")
+        if token.is_revoked():
+            raise OAuthProblem(detail="Token revoked")
+        result = {
+            "scope": token.scope or "",
+            "uid": token.user.id if token.user else None,
+            "sub": token.user.id if token.user else None,
+        }
+        if token.client is not None:
+            result["oauth2_client_id"] = token.client.client_id
+            from lifemonitor.api.models import WorkflowRegistry
+            registry = WorkflowRegistry.find_by_client_id(token.client.client_id)
+            if registry is not None:
+                result["registry_id"] = registry.id
+        return result

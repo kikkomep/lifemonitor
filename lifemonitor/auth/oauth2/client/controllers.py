@@ -23,23 +23,19 @@ from __future__ import annotations
 import logging
 
 from authlib.integrations.base_client.errors import OAuthError
-from authlib.integrations.flask_client import FlaskRemoteApp
-from flask import (Blueprint, abort, current_app, flash, redirect, request,
-                   session, url_for)
+from authlib.integrations.flask_client import FlaskOAuth2App as FlaskRemoteApp
+from flask import Blueprint, abort, current_app, flash, redirect, request, session, url_for
 from flask_login import current_user, login_user
 from wtforms import ValidationError
 
 from lifemonitor import exceptions, utils
 from lifemonitor.auth.models import User
-from lifemonitor.auth.oauth2.client.models import (
-    OAuth2IdentityProvider, OAuthIdentityNotFoundException)
+from lifemonitor.auth.oauth2.client.models import OAuth2IdentityProvider, OAuthIdentityNotFoundException
 from lifemonitor.db import db
-from lifemonitor.utils import (NextRouteRegistry, is_service_alive,
-                               next_route_aware)
+from lifemonitor.utils import NextRouteRegistry, is_service_alive, next_route_aware
 
 from .models import OAuthIdentity, OAuthUserProfile
-from .services import (config_oauth2_registry, oauth2_registry,
-                       save_current_user_identity)
+from .services import config_oauth2_registry, oauth2_registry, save_current_user_identity
 from .utils import RequestHelper
 
 # Config a module level logger

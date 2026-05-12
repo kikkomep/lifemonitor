@@ -20,11 +20,12 @@
 
 import logging
 import os
+from contextlib import contextmanager
 
 import psycopg2 as psy
 import psycopg2.errors as errors
 import psycopg2.sql as sql
-from flask import current_app
+from flask import current_app, has_app_context
 from flask_sqlalchemy import SQLAlchemy
 from flask_sqlalchemy.model import Model
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
@@ -97,6 +98,19 @@ def get_current_app():
     if has_app_context():
         return current_app._get_current_object()
     return _current_app
+
+
+@contextmanager
+def app_context_if_missing():
+    """Yield within a Flask app context, pushing one (from the last-created app) if needed."""
+    if has_app_context():
+        yield
+    else:
+        app = get_current_app()
+        if app is None:
+            raise RuntimeError("No Flask application available to push an app context")
+        with app.app_context():
+            yield
 
 
 def get_db_connection_param(name, settings=None):

@@ -22,7 +22,8 @@ import logging
 import sys
 from typing import Dict
 
-from flask import Blueprint, escape, render_template, request, url_for
+from flask import Blueprint, render_template, request, url_for
+from markupsafe import escape
 
 # Config a module level logger
 logger = logging.getLogger(__name__)

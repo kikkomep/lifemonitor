@@ -26,6 +26,7 @@ import connexion
 from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from flask_cors import CORS
 from flask_migrate import Migrate
+from werkzeug.routing.exceptions import RequestRedirect
 
 import lifemonitor.config as config
 from lifemonitor import errors as errors_controller
@@ -95,6 +96,11 @@ def create_app(
     set_current_app(app)
     # register handler for app specific exception
     app.register_error_handler(Exception, handle_exception)
+    # connexion 3 sets ``TRAP_HTTP_EXCEPTIONS=True`` and re-raises every werkzeug HTTPException as
+    # a starlette HTTPException (handled by its middleware as ``problem+json``). That breaks the
+    # implicit trailing-slash redirect (``RequestRedirect``), which would otherwise lose its
+    # ``Location`` header. Register a more-specific handler so those keep working as real redirects.
+    app.register_error_handler(RequestRedirect, lambda e: e.get_response())
     # set config object
     app.config.from_object(app_config)
     # load the file specified by the FLASK_APP_CONFIG_FILE environment variable
@@ -149,6 +155,38 @@ def create_app(
             if not request.path.startswith("/maintenance"):
                 return redirect('/maintenance')
 
+    @app.before_request
+    def apply_connexion_security_context():
+        # connexion 3 runs the OpenAPI security functions (x-*InfoFunc) in ASGI middleware,
+        # outside the Flask request context: they only validate the credential and return a
+        # ``token_info`` dict (stored in connexion.context). Here -- inside the Flask request --
+        # we apply the Flask-side effects: log the user in, set the current registry / OAuth2 client.
+        try:
+            from connexion.context import context as _connexion_context
+            token_info = _connexion_context.get("token_info") if _connexion_context else None
+        except (RuntimeError, AttributeError):
+            token_info = None
+        if not token_info:
+            return
+        uid = token_info.get("uid") or token_info.get("sub")
+        if uid is not None:
+            from lifemonitor.auth.models import User
+            from lifemonitor.auth.services import login_user as _login_user
+            user = User.query.get(int(uid))
+            if user is not None:
+                _login_user(user)
+        oauth2_client_id = token_info.get("oauth2_client_id")
+        if oauth2_client_id:
+            from lifemonitor.auth.oauth2.server.models import Client
+            g.oauth2client = Client.query.filter_by(client_id=oauth2_client_id).first()
+        registry_id = token_info.get("registry_id")
+        if registry_id:
+            from lifemonitor.api.models import WorkflowRegistry
+            from lifemonitor.auth.services import login_registry as _login_registry
+            registry = WorkflowRegistry.query.get(registry_id)
+            if registry is not None:
+                _login_registry(registry)
+
     @app.after_request
     def log_response(response):
         logger = logging.getLogger("response")
@@ -176,6 +214,8 @@ def create_app(
         # return the response
         return response
 
+    # NB: return the Flask app (as before). The Connexion (ASGI) wrapper -- needed only by the
+    # API server / OpenAPI routes -- is reachable as ``app.connexion_app``.
     return app
 
 

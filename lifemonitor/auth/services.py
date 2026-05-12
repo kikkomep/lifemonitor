@@ -24,10 +24,12 @@ import secrets
 from functools import wraps
 
 import flask_login
+from connexion.exceptions import OAuthProblem, OAuthScopeProblem
 from flask import current_app, g, request, url_for
 from werkzeug.local import LocalProxy
 
 from lifemonitor.auth.models import Anonymous, ApiKey, User
+from lifemonitor.db import app_context_if_missing
 from lifemonitor.exceptions import LifeMonitorException
 from lifemonitor.lang import messages
 
@@ -161,37 +163,39 @@ def delete_api_key(user, api_key) -> ApiKey:
         api_key.delete()
 
 
-def check_api_key(api_key, required_scopes):
-    logger.debug("The API Key: %r; scopes required: %r", api_key, required_scopes)
-    api_key = ApiKey.find(api_key)
-    # start an UnAuthorized exception if the ApiKey is not registered
-    if not api_key:
-        raise NotAuthorizedException(detail='Invalid ApiKey')
-    # check whether all the required scopes are allowed
-    logger.debug("%r -- required scopes: %r", api_key, required_scopes)
-    if required_scopes and not api_key.check_scopes(required_scopes):
-        raise NotAuthorizedException(detail='Invalid scopes')
-    # set ApiKey user as the current user
-    login_user(api_key.user)
-    # return the user_id
-    return {'uid': api_key.user.id}
+def check_api_key(api_key, required_scopes=None):
+    # NB: connexion 3 runs this in ASGI middleware, outside the Flask request context.
+    # We only validate the credential and return the token_info dict; the Flask-side
+    # effect (login_user) happens in the ``apply_connexion_security_context`` before_request
+    # hook (see lifemonitor/app.py).
+    logger.debug("Checking the ApiKey; scopes required: %r", required_scopes)
+    with app_context_if_missing():
+        ak = ApiKey.find(api_key)
+        if not ak:
+            raise OAuthProblem(detail="Invalid ApiKey")
+        if required_scopes and not ak.check_scopes(required_scopes):
+            raise OAuthScopeProblem(token_scopes=set((ak.scope or "").split()),
+                                    required_scopes=set(required_scopes))
+        return {"uid": ak.user.id, "sub": ak.user.id, "scope": ak.scope or ""}
 
 
-def check_cookie(cookie, required_scopes):
-    logger.debug("Checking the cookie: %r; scopes required: %r", cookie, required_scopes)
-    logger.debug("Current user: %r", current_user)
-
-    # check is an ApiKey is present in the request
-    if request.headers.get('ApiKey', None):
-        return check_api_key(request.headers.get('ApiKey', None), required_scopes)
-
-    # check is an Authorization header is present in the request
-    if request.headers.get('Authorization', None):
-        from lifemonitor.auth.oauth2.server.services import get_token_scopes
-        auth_header = request.headers.get('Authorization', None)
-        if auth_header.startswith('Bearer '):
-            token = auth_header.replace('Bearer ', '')
-            return get_token_scopes(token)
-
-    # if the cookie is present, return the user_id
-    return {'uid': current_user.id}
+def check_cookie(cookie, required_scopes=None):
+    # ``cookieAuth`` security scheme: ``cookie`` is the value of the signed Flask session cookie.
+    # (connexion 3 tries the security schemes declared on the operation in order, so an ApiKey/
+    # Bearer header is handled by its own scheme -- no need to delegate here.)
+    logger.debug("Checking the session cookie; scopes required: %r", required_scopes)
+    if not cookie:
+        return None
+    with app_context_if_missing():
+        try:
+            serializer = current_app.session_interface.get_signing_serializer(current_app)
+            data = serializer.loads(cookie) if serializer is not None else None
+        except Exception as e:
+            logger.debug("Unable to decode the session cookie: %r", e)
+            return None
+    if not data:
+        return None
+    user_id = data.get("_user_id")
+    if user_id is None:
+        return None
+    return {"uid": int(user_id), "sub": int(user_id)}
