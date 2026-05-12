@@ -38,7 +38,7 @@ depends_on = None
 
 def upgrade():
     op.add_column('subscription', sa.Column('events', IntegerSet(), nullable=True))
-    op.execute("UPDATE subscription SET events = '0'")
+    op.execute(sa.text("UPDATE subscription SET events = '0'"))
 
 
 def downgrade():

@@ -38,7 +38,7 @@ depends_on = None
 
 def upgrade():
     op.add_column('user', sa.Column('email_notifications', sa.Boolean()))
-    op.execute("UPDATE \"user\" SET email_notifications = true")
+    op.execute(sa.text("UPDATE \"user\" SET email_notifications = true"))
     op.alter_column('user', 'email_notifications', nullable=False)
 
 

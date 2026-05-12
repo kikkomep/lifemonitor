@@ -39,15 +39,15 @@ depends_on = None
 def upgrade():
     bind = op.get_bind()
     # get api urls
-    urls = bind.execute("SELECT p.id as pid, r.id as rid, r.uri as uri "
-                        "FROM oauth2_identity_provider p JOIN resource r ON p.api_resource_id = r.id")
+    urls = bind.execute(sa.text("SELECT p.id as pid, r.id as rid, r.uri as uri "
+                        "FROM oauth2_identity_provider p JOIN resource r ON p.api_resource_id = r.id"))
     # add URI
     op.add_column('oauth2_identity_provider', sa.Column('uri', sa.String(), nullable=True))
     # set api_url as default URI
     for url in urls:
-        bind.execute(f"UPDATE oauth2_identity_provider SET uri = '{url[2]}' WHERE id = {url[0]}")
+        bind.execute(sa.text(f"UPDATE oauth2_identity_provider SET uri = '{url[2]}' WHERE id = {url[0]}"))
     # patch Github URI
-    bind.execute("UPDATE oauth2_identity_provider SET uri = 'https://github.com' WHERE name = 'github'")
+    bind.execute(sa.text("UPDATE oauth2_identity_provider SET uri = 'https://github.com' WHERE name = 'github'"))
     # add constraints
     op.alter_column('oauth2_identity_provider', 'uri', nullable=False)
     op.create_unique_constraint(None, 'oauth2_identity_provider', ['uri'])

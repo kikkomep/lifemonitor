@@ -26,6 +26,7 @@ Create Date: 2021-10-30 15:51:52.296778
 
 """
 from alembic import op
+import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
@@ -37,7 +38,7 @@ depends_on = None
 
 def upgrade():
     bind = op.get_bind()
-    bind.execute("update resource set name='unknown' where id in (select id from workflow natural join resource where name='')")
+    bind.execute(sa.text("update resource set name='unknown' where id in (select id from workflow natural join resource where name='')"))
 
 
 def downgrade():

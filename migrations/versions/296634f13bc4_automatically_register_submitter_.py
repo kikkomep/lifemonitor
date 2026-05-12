@@ -29,6 +29,7 @@ import logging
 from datetime import datetime
 
 from alembic import op
+import sqlalchemy as sa
 
 # set logger
 logger = logging.getLogger('alembic.env')
@@ -43,12 +44,12 @@ depends_on = None
 
 def upgrade():
     bind = op.get_bind()
-    res = bind.execute('SELECT * from workflow_version WHERE workflow_id NOT IN (SELECT resource_id FROM subscription)')
+    res = bind.execute(sa.text('SELECT * from workflow_version WHERE workflow_id NOT IN (SELECT resource_id FROM subscription)'))
     logger.info(res)
     for wdata in res:
         logger.info("(v_id,submitter,wf_id)=(%d,%d,%d)", wdata[0], wdata[1], wdata[2])
         now = datetime.utcnow()
-        bind.execute(f"INSERT INTO subscription (user_id,created,modified,resource_id,events) VALUES ({wdata[1]},TIMESTAMP '{now}',TIMESTAMP '{now}',{wdata[2]},'0')")
+        bind.execute(sa.text(f"INSERT INTO subscription (user_id,created,modified,resource_id,events) VALUES ({wdata[1]},TIMESTAMP '{now}',TIMESTAMP '{now}',{wdata[2]},'0')"))
 
 
 def downgrade():

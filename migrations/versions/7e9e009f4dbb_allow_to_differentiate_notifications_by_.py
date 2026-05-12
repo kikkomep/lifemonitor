@@ -38,7 +38,7 @@ depends_on = None
 
 def upgrade():
     op.add_column('notification', sa.Column('type', sa.String(), nullable=True))
-    op.execute("UPDATE notification SET type = 'workflow_status_notification'")
+    op.execute(sa.text("UPDATE notification SET type = 'workflow_status_notification'"))
     op.alter_column('notification', 'type', nullable=False)
 
 

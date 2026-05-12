@@ -40,7 +40,7 @@ def upgrade():
         batch_op.add_column(sa.Column('repo_exists', sa.Boolean()))
 
     # Update all existing records to set repo_exists to True
-    op.execute("UPDATE ro_crate SET repo_exists = TRUE")
+    op.execute(sa.text("UPDATE ro_crate SET repo_exists = TRUE"))
 
     # Alter the table to set the record as not nullable
     op.alter_column('ro_crate', 'repo_exists', nullable=False)
