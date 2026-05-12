@@ -240,7 +240,10 @@ def get_config_by_name(name, settings=None):
         # load settings from file
         if settings is None:
             settings = load_settings(config)
-        if settings and "SQLALCHEMY_DATABASE_URI" not in settings:
+        # Flask-SQLAlchemy >= 3 requires SQLALCHEMY_DATABASE_URI to be set: always derive it
+        if settings is None:
+            settings = {}
+        if "SQLALCHEMY_DATABASE_URI" not in settings:
             settings["SQLALCHEMY_DATABASE_URI"] = db_uri(settings=settings)
         # always set the FLASK_APP_CONFIG_FILE variable to the environment
         if settings and "FLASK_APP_CONFIG_FILE" in settings:

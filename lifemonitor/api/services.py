@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 
 from flask import current_app
+from sqlalchemy import text
 
 import lifemonitor.exceptions as lm_exceptions
 from lifemonitor.api import models
@@ -820,7 +821,7 @@ class LifeMonitor:
             ORDER BY last_update DESC
             """
         result: List = []
-        rs = db.session.execute(query)
+        rs = db.session.execute(text(query))
         for row in rs:
             logger.debug("Row: %r", row)
             result.append({

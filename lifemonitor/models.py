@@ -25,7 +25,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Union
 
-from flask_sqlalchemy import Pagination
+from flask_sqlalchemy.pagination import Pagination
 from sqlalchemy import VARCHAR, inspect, types
 
 from lifemonitor.cache import CacheMixin
@@ -252,6 +252,7 @@ class JSON(types.TypeDecorator):
 class CustomSet(types.TypeDecorator):
     """Represents an immutable structure as a json-encoded string."""
     impl = VARCHAR
+    cache_ok = True
 
     def process_bind_param(self, value, dialect):
         if value is not None:
