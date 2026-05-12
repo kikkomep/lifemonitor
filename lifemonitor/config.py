@@ -391,17 +391,12 @@ def configure_logging(app):
     # (https://flask.palletsprojects.com/en/2.0.x/logging/#removing-the-default-handler)
     from flask.logging import default_handler
     app.logger.removeHandler(default_handler)
-    # Raise the level of the default flask request logger (actually, it's the one defined by werkzeug)
-    try:
-        from werkzeug._internal import _log as werkzeug_log
-        werkzeug_log("info", "Raising werkzeug logging level to ERROR")
-        from werkzeug._internal import _logger as werkzeug_logger
-        if level_value == logging.DEBUG:
-            werkzeug_logger.setLevel(level_value)
-        else:
-            werkzeug_logger.setLevel(logging.ERROR)
-    except ImportError:
-        app.logger.warning("Unable to access werkzeug logger to raise its logging level")
+    # Raise the level of the default flask request logger (actually, it's the one defined by werkzeug).
+    # Use the public logging API instead of werkzeug's private `_internal` module (removed in Werkzeug 3.x).
+    werkzeug_logger = logging.getLogger("werkzeug")
+    werkzeug_log_level = level_value if level_value == logging.DEBUG else logging.ERROR
+    werkzeug_logger.setLevel(werkzeug_log_level)
+    werkzeug_logger.info("Raising werkzeug logging level to %s", logging.getLevelName(werkzeug_log_level))
 
     if error:
         app.logger.error("LOG_LEVEL value %s is invalid. Defaulting to INFO", level_str)
