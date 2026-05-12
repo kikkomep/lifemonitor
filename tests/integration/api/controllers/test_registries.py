@@ -119,7 +119,8 @@ def test_get_registry_not_authorized_code_flow(app_client, client_credentials_re
     response = app_client.get(utils.build_registries_path('current'), headers=user1_auth)
     data = json.loads(response.data)
     logger.debug("Response %r", data)
-    assert "Provided token doesn't have the required scope" in data["detail"], "Unexpected response"
+    # connexion 3 wording: "Provided token does not have the required scopes. ..."
+    assert "does not have the required scope" in data["detail"], "Unexpected response"
     utils.assert_status_code(403, response.status_code)
 
 

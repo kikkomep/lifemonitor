@@ -249,16 +249,149 @@ def user2_auth(app_context, user2, client_auth_method, client_credentials_regist
                                          user2['user'], user2['session'])
 
 
+class _FlaskCompatResponse:
+    """Adapts an ``httpx.Response`` (Starlette test client / connexion 3) to the small
+    subset of the Flask test-client response API used across the test-suite
+    (``.status_code``, ``.status``, ``.data``, ``.json``, ``.get_json()``, ``.headers``,
+    ``.text``, ``.mimetype``, ``.location``)."""
+
+    def __init__(self, httpx_response, flask_app):
+        self._r = httpx_response
+        self.application = flask_app
+
+    @property
+    def status_code(self):
+        return self._r.status_code
+
+    @property
+    def status(self):
+        return f"{self._r.status_code} {self._r.reason_phrase}"
+
+    @property
+    def data(self):
+        return self._r.content
+
+    @property
+    def json(self):
+        try:
+            return self._r.json()
+        except Exception:
+            return None
+
+    def get_json(self, *args, **kwargs):
+        try:
+            return self._r.json()
+        except Exception:
+            return None
+
+    @property
+    def headers(self):
+        return self._r.headers
+
+    @property
+    def text(self):
+        return self._r.text
+
+    @property
+    def mimetype(self):
+        return self._r.headers.get("content-type", "").split(";")[0].strip()
+
+    @property
+    def location(self):
+        return self._r.headers.get("location")
+
+    def __getattr__(self, name):
+        return getattr(self._r, name)
+
+
+class _FlaskCompatTestClient:
+    """Adapts the connexion 3 (Starlette/httpx) test client to the bits of the Flask
+    test-client API used across the test-suite. Connexion 3 is ASGI-first, so the
+    OpenAPI routes are not on the Flask URL map and *must* be exercised through the
+    Connexion ASGI app rather than ``flask_app.test_client()``."""
+
+    def __init__(self, connexion_app):
+        self.application = connexion_app.app
+        self._client = connexion_app.test_client()
+
+    def __enter__(self):
+        self._client.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self._client.__exit__(*exc)
+
+    @staticmethod
+    def _translate(kwargs):
+        kwargs = dict(kwargs)
+        # Flask test client uses ``data=`` for a raw body (bytes/str) or a form dict and
+        # ``json=`` for JSON; httpx uses ``content=`` for raw bytes/str and ``data=`` only
+        # for form fields.
+        if "data" in kwargs and isinstance(kwargs["data"], (bytes, bytearray, str)):
+            kwargs["content"] = kwargs.pop("data")
+        # ``query_string=`` -> httpx ``params=``
+        if "query_string" in kwargs:
+            kwargs["params"] = kwargs.pop("query_string")
+        # ``content_type=`` -> ``Content-Type`` header
+        if "content_type" in kwargs:
+            headers = dict(kwargs.pop("headers", {}) or {})
+            headers.setdefault("Content-Type", kwargs.pop("content_type"))
+            kwargs["headers"] = headers
+        # When a JSON body is sent (``json=``): (1) serialize it ourselves with ``default=str``
+        # so that values like ``uuid.UUID`` (which Flask's test client tolerated) don't trip
+        # httpx's plain ``json.dumps``; (2) force ``Content-Type: application/json`` -- the test
+        # helpers default every request to ``Content-type: application/vnd.api+json`` (a leftover
+        # from connexion 2's lenient ``+json`` handling), which connexion 3 rejects with 415
+        # against a ``requestBody`` declared as ``application/json``.
+        if "json" in kwargs and kwargs["json"] is not None:
+            import json as _json
+            kwargs["content"] = _json.dumps(kwargs.pop("json"), default=str)
+            headers = {k: v for k, v in dict(kwargs.pop("headers", {}) or {}).items()
+                       if k.lower() != "content-type"}
+            headers["Content-Type"] = "application/json"
+            kwargs["headers"] = headers
+        return kwargs
+
+    def _request(self, method, path, **kwargs):
+        return _FlaskCompatResponse(
+            self._client.request(method, path, **self._translate(kwargs)),
+            self.application,
+        )
+
+    def get(self, path, **kwargs):
+        return self._request("GET", path, **kwargs)
+
+    def post(self, path, **kwargs):
+        return self._request("POST", path, **kwargs)
+
+    def put(self, path, **kwargs):
+        return self._request("PUT", path, **kwargs)
+
+    def patch(self, path, **kwargs):
+        return self._request("PATCH", path, **kwargs)
+
+    def delete(self, path, **kwargs):
+        return self._request("DELETE", path, **kwargs)
+
+    def head(self, path, **kwargs):
+        return self._request("HEAD", path, **kwargs)
+
+    def options(self, path, **kwargs):
+        return self._request("OPTIONS", path, **kwargs)
+
+    def open(self, path, method="GET", **kwargs):
+        return self._request(method, path, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
+
+
 @pytest.fixture
 def app_client(app_context):
-    with app_context.app.test_client() as client:
+    # connexion 3 is ASGI-first: API routes must be exercised through the Connexion app,
+    # not ``flask_app.test_client()`` (which would 404 on the OpenAPI paths).
+    with _FlaskCompatTestClient(app_context.app.connexion_app) as client:
         yield client
-
-
-@pytest.fixture
-def session_transaction(app_client):
-    with app_client.session_transaction() as s:
-        yield s
 
 
 @pytest.fixture
