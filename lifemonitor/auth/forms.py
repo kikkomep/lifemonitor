@@ -68,6 +68,27 @@ class LoginForm(FlaskForm):
         return user
 
 
+class MaxBytesValidator:
+    """Reject inputs whose UTF-8 byte length exceeds ``max_bytes``.
+
+    bcrypt 5.0 raises ``ValueError`` on passwords longer than 72 bytes (older
+    versions silently truncated). Enforce the limit at the form level so users
+    get a clear error message instead of a server-side failure.
+    """
+
+    def __init__(self, max_bytes, message=None):
+        self.max_bytes = max_bytes
+        self.message = message or (
+            f"This field is too long (maximum {max_bytes} characters; "
+            "special characters such as emoji or accented letters may count as more than one)."
+        )
+
+    def __call__(self, form, field):
+        value = field.data
+        if value and len(value.encode("utf-8")) > self.max_bytes:
+            raise ValidationError(self.message)
+
+
 class UsernameValidator:
     regex = r"^[a-z0-9][a-z0-9\-_]+[a-z0-9]$"
 
@@ -107,9 +128,11 @@ class RegisterForm(FlaskForm):
     )
     password = PasswordField(
         "Password",
+        description="Maximum 72 characters (emoji and other special characters may count as more than one).",
         validators=[
             DataRequired(),
             Length(min=8, max=30),
+            MaxBytesValidator(72),
             EqualTo("repeat_password", message="Passwords must match"),
         ],
     )
@@ -148,9 +171,11 @@ class RegisterForm(FlaskForm):
 class SetPasswordForm(FlaskForm):
     password = PasswordField(
         "Password",
+        description="Maximum 72 characters (emoji and other special characters may count as more than one).",
         validators=[
             DataRequired(),
             Length(min=8, max=20),
+            MaxBytesValidator(72),
             EqualTo("repeat_password", message="Passwords must match"),
         ],
     )

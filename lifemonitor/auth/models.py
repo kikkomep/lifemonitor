@@ -50,6 +50,18 @@ from sqlalchemy.orm.exc import NoResultFound
 logger = logging.getLogger(__name__)
 
 
+# bcrypt 5.0 raises ``ValueError`` on inputs longer than 72 bytes; earlier versions silently
+# truncated. Pre-truncate so the cross-version behavior matches and existing hashes (computed
+# against the silently-truncated bytes) still verify.
+_BCRYPT_MAX_BYTES = 72
+
+
+def _bcrypt_truncate(value):
+    if isinstance(value, str):
+        value = value.encode("utf-8")
+    return value[:_BCRYPT_MAX_BYTES]
+
+
 class Anonymous(AnonymousUserMixin):
     def __init__(self):
         self.username = 'Guest'
@@ -123,7 +135,7 @@ class User(db.Model, UserMixin):
 
     @password.setter
     def password(self, password):
-        self.password_hash = generate_password_hash(password)
+        self.password_hash = generate_password_hash(_bcrypt_truncate(password))
 
     @password.deleter
     def password(self):
@@ -136,7 +148,7 @@ class User(db.Model, UserMixin):
     def verify_password(self, password):
         if not self.password_hash:
             return False
-        return check_password_hash(self.password_hash, password)
+        return check_password_hash(self.password_hash, _bcrypt_truncate(password))
 
     def _generate_random_code(self, chars=string.ascii_uppercase + string.digits):
         return base64.b64encode(
@@ -187,7 +199,7 @@ class User(db.Model, UserMixin):
         self._email_verified = False
         code = self._generate_random_code()
         self._email_verification_code = code
-        self._email_verification_hash = generate_password_hash(code).decode('utf-8')
+        self._email_verification_hash = generate_password_hash(_bcrypt_truncate(code)).decode('utf-8')
         return self._email_verification_code
 
     @property
@@ -204,7 +216,7 @@ class User(db.Model, UserMixin):
         # verify integrity
         if not code or \
             not check_password_hash(
-                self._email_verification_hash, code):
+                self._email_verification_hash, _bcrypt_truncate(code)):
             raise lm_exceptions.LifeMonitorException(detail="Invalid verification code")
         try:
             data = self._decode_random_code(code)
