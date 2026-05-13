@@ -2,7 +2,7 @@ Authlib~=1.7.2
 apscheduler~=3.11.2
 boto3~=1.43.6
 Bcrypt-Flask==1.0.2
-bcrypt==4.3.0
+bcrypt~=5.0.0
 click-option-group~=0.5.5
 connexion[flask,swagger-ui,uvicorn]>=3.1.0,<4
 cryptography~=48.0.0
