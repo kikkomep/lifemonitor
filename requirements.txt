@@ -1,11 +1,11 @@
-Authlib>=1.3,<2
+Authlib~=1.7.2
 apscheduler~=3.11.2
 boto3~=1.43.6
 Bcrypt-Flask==1.0.2
 bcrypt==4.3.0
 click-option-group~=0.5.5
 connexion[flask,swagger-ui,uvicorn]>=3.1.0,<4
-cryptography>=44.0.1
+cryptography~=48.0.0
 dnspython~=2.8.0
 dramatiq[redis,watch]==1.18.0
 email-validator~=2.3.0
@@ -35,7 +35,7 @@ nf-core~=2.5.0
 prometheus-flask-exporter~=0.22
 psycopg2-binary~=2.9.6
 pygit2~=1.19.2
-pyopenssl==25.0.0
+pyopenssl~=26.2.0
 pytest~=8.3.5
 pytest-mock~=3.15.1
 pytest-rerunfailures~=15.1
