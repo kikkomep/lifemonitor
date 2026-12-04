@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urljoin
 
 import requests
-from authlib.integrations.flask_client import FlaskRemoteApp, OAuth
+from authlib.integrations.flask_client import FlaskOAuth2App, OAuth
 from authlib.integrations.requests_client import OAuth2Session
 from authlib.oauth2.rfc6749 import OAuth2Token as OAuth2TokenBase
 from flask import current_app
@@ -342,7 +342,7 @@ class OAuth2Registry(OAuth):
         except AttributeError:
             client_name = client_config.name
 
-        class OAuth2Client(FlaskRemoteApp):
+        class OAuth2Client(FlaskOAuth2App):
             NAME = client_name
             OAUTH_APP_CONFIG = client_config.oauth_config
         if not client_name:

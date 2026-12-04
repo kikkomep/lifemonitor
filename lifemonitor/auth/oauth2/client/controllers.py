@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 
 from authlib.integrations.base_client.errors import OAuthError
-from authlib.integrations.flask_client import FlaskRemoteApp
+from authlib.integrations.flask_client import FlaskOAuth2App
 from flask import (Blueprint, abort, current_app, flash, redirect, request,
                    session, url_for)
 from flask_login import current_user, login_user
@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 def create_blueprint(merge_identity_view):
     authorization_handler = AuthorizationHandler(merge_identity_view)
 
-    def _handle_authorize(provider: FlaskRemoteApp, token, user_info):
+    def _handle_authorize(provider: FlaskOAuth2App, token, user_info):
         return authorization_handler\
             .handle_authorize(provider, token, OAuthUserProfile.from_dict(user_info))
 
@@ -159,7 +159,7 @@ class AuthorizationHandler:
     def __init__(self, merge_view="auth.merge") -> None:
         self.merge_view = merge_view
 
-    def handle_authorize(self, provider: FlaskRemoteApp, token, user_info: OAuthUserProfile):
+    def handle_authorize(self, provider: FlaskOAuth2App, token, user_info: OAuthUserProfile):
         logger.debug("Remote: %r", provider.name)
         logger.debug("Acquired token: %r", token)
         logger.debug("Acquired user_info: %r", user_info)

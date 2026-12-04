@@ -64,7 +64,7 @@ class Client(db.Model, OAuth2ClientMixin):
     __tablename__ = "oauth2_client"
 
     def is_confidential(self):
-        return self.has_client_secret()
+        return bool(self.client_secret)
 
     def set_client_metadata(self, value):
         if not isinstance(value, dict):
